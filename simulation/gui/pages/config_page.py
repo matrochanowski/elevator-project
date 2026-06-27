@@ -181,7 +181,7 @@ class ConfigPage:
         self.window.scenarioFileComboBox.clear()
 
         if not os.path.exists(SCENARIO_DIR):
-            raise FileExistsError(f"Directory {SCENARIO_DIR} doesn't exist!")
+            os.makedirs(SCENARIO_DIR, exist_ok=True)
 
         scenario_files = []
         for file in os.listdir(SCENARIO_DIR):
