@@ -9,14 +9,17 @@ elevators:
 - max_people: 5
   speed: 5
   starting_floor: 0
-algorithm: q_learning
-model: model_2_3.pkl
+algorithm: nearest_car
+model: null
 traffic:
-  generator_type: from file
+  generator_type: down-peak
   intensity: 0.05
   seed: null
   up_peak_params: null
-  down_peak_params: null
+  down_peak_params:
+    destination_floor: 0
+    origin_distribution: null
   interfloor_params: null
   mixed_peak_params: null
   uniform_params: null
+  from_file_params: null
