@@ -1,8 +1,6 @@
 import random
-import copy
 import csv
 from pathlib import Path
-import os
 from collections import defaultdict
 
 from simulation.core.person import Person
@@ -11,19 +9,88 @@ from simulation.config import load_config
 from simulation.schema import ConfigSchema
 from simulation.enums import TrafficGeneratorEnum
 
-CONFIG: ConfigSchema = load_config()
-
 REPO_DIR = Path(__file__).resolve().parents[2]
 SCENARIO_DIR = REPO_DIR / "database" / "scenarios"
 
-if CONFIG.traffic.generator_type is TrafficGeneratorEnum('from file'):
-    filename = CONFIG.traffic.from_file_params.filename
-    scenario_by_step = defaultdict(list)
-    with open(os.path.join(SCENARIO_DIR, filename), 'r') as file:
-        reader = csv.DictReader(file)
-        for row in reader:
-            s = int(row['step'])
-            scenario_by_step[s].append(row)
+
+class TrafficGenerator:
+    def __init__(
+            self,
+            config: ConfigSchema,
+            scenario_dir: Path | str | None = None,
+    ):
+        self.config = config
+        self.scenario_dir = Path(scenario_dir) if scenario_dir is not None else SCENARIO_DIR
+        self.scenario_by_step: defaultdict[int, list[tuple[int, int]]] = defaultdict(list)
+
+        generator_type = self.config.traffic.generator_type
+
+        self._generator = {
+            TrafficGeneratorEnum.UP_PEAK: generate_up_peak,
+            TrafficGeneratorEnum.DOWN_PEAK: generate_down_peak,
+            TrafficGeneratorEnum.MIXED_PEAK: generate_mixed_peak,
+        }.get(generator_type)
+
+        if generator_type == TrafficGeneratorEnum.FROM_FILE:
+            self._load_scenario_file()
+
+    def _load_scenario_file(self):
+        params = self.config.traffic.from_file_params
+
+        if params is None:
+            raise ValueError(
+                "from_file_params must be provided when generator_type is 'from file'."
+            )
+
+        path = self.scenario_dir / params.filename
+
+        with open(path, "r", newline="") as file:
+            reader = csv.DictReader(file)
+
+            for row in reader:
+                step = int(row["step"])
+                starting_floor = int(row["starting_floor"])
+                desired_floor = int(row["desired_floor"])
+
+                self.scenario_by_step[step].append(
+                    (starting_floor, desired_floor)
+                )
+
+    def generate(self, elevator_system: ElevatorSystem, step: int):
+        if self.config.traffic.generator_type == TrafficGeneratorEnum.FROM_FILE:
+            return self.generate_from_file(elevator_system, step)
+
+        if self._generator is None:
+            return []
+
+        return self._generator(elevator_system, step, self.config)
+
+    def generate_from_file(self, elevator_system: ElevatorSystem, step: int):
+        passengers = self.scenario_by_step.get(step)
+        if not passengers:
+            return []
+
+        people_array = elevator_system.people_array
+        max_people_floor = elevator_system.max_people_floor
+        new_floors = {}
+
+        for starting_floor, desired_floor in passengers:
+            person = Person(
+                starting_floor=starting_floor,
+                desired_floor=desired_floor,
+                step=step,
+            )
+
+            insert_person(
+                people_array,
+                starting_floor,
+                person,
+                max_people_floor,
+            )
+
+            new_floors[starting_floor] = None
+
+        return list(new_floors)
 
 
 # ------------------ helper functions ------------------
@@ -47,7 +114,7 @@ def generate_amount(config: ConfigSchema) -> int:
 
 
 def normalize_distribution(dist: list[float], expected_len: int, name: str) -> list[float]:
-    """Validates and normalizes a floor probability distribution."""
+    """Validates and normalizes floor probability distribution."""
     if len(dist) != expected_len:
         raise ValueError(f"{name} must have length {expected_len}, but got {len(dist)}.")
     total = sum(dist)
@@ -60,52 +127,39 @@ def insert_person(people_array, start_floor: int, person: Person, max_people_flo
     """Inserts a person object into the first available slot on a given floor."""
     for i in range(max_people_floor):
         if people_array[start_floor, i] is None:
-            people_array[start_floor, i] = copy.deepcopy(person)
+            people_array[start_floor, i] = person
             break
-
-
-# ------------------ main generation dispatcher ------------------
-
-def generate_passengers(elevator_system: ElevatorSystem, step: int, config=None):
-    if not config:
-        config: ConfigSchema = CONFIG
-    generator_type = config.traffic.generator_type
-
-    match generator_type:
-        case TrafficGeneratorEnum('up-peak'):
-            return generate_up_peak(elevator_system, step, config)
-        case TrafficGeneratorEnum('down-peak'):
-            return generate_down_peak(elevator_system, step, config)
-        case TrafficGeneratorEnum('mixed-peak'):
-            return generate_mixed_peak(elevator_system, step, config)
-        case TrafficGeneratorEnum('from file'):
-            return generate_from_file(elevator_system, step, config)
-    return []
 
 
 # --------------- apriori generator --------------
 
-def generate_scenario_apriori(n_steps: int, scenario_name: str):
-    config: ConfigSchema = load_config()
+def generate_scenario_apriori(
+        n_steps: int,
+        scenario_name: str,
+        config: ConfigSchema | None = None,
+):
+    if config is None:
+        config = load_config()
 
     fake_system = ElevatorSystem(config.floors, config.max_people_floor)
+    traffic_generator = TrafficGenerator(config)
 
     scenario = []
 
     for step in range(n_steps):
-        generate_passengers(fake_system, step, config=config)
+        traffic_generator.generate(fake_system, step)
         pair = 0
-
         for floor in fake_system.people_array:
             for person in floor:
                 person: Person | None
                 if person:
-                    scenario.append((step, pair, person.starting_floor, person.desired_floor))
+                    scenario.append((step, pair,
+                                     person.starting_floor,
+                                     person.desired_floor))
                     pair += 1
-
         fake_system = ElevatorSystem(config.floors, config.max_people_floor)
 
-    path = os.path.join(SCENARIO_DIR, scenario_name)
+    path = SCENARIO_DIR / scenario_name
     with open(path, 'w', newline='') as f:
         writer = csv.writer(f)
         writer.writerow(['step', 'pair_number', 'starting_floor', 'desired_floor'])
@@ -226,17 +280,4 @@ def generate_mixed_peak(elevator_system: ElevatorSystem, step: int, config: Conf
             new_floors_arr.append(starting_floor)
         insert_person(people_array, starting_floor, person, max_people_floor)
 
-    return new_floors_arr
-
-
-def generate_from_file(elevator_system: ElevatorSystem, step: int, config: ConfigSchema):
-    new_floors_arr = []
-    if step in scenario_by_step.keys():
-        for pair in scenario_by_step[step]:
-            starting_floor = int(pair['starting_floor'])
-            desired_floor = int(pair['desired_floor'])
-            person = Person(starting_floor=starting_floor, desired_floor=desired_floor, step=step)
-            if starting_floor not in new_floors_arr:
-                new_floors_arr.append(starting_floor)
-            insert_person(elevator_system.people_array, starting_floor, person, config.max_people_floor)
     return new_floors_arr

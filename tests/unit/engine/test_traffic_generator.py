@@ -1,10 +1,41 @@
 import numpy as np
+import pytest
 from simulation.core.person import Person
-from simulation.engine.traffic_generator import insert_person
+from simulation.core.elevator_system import ElevatorSystem
+from simulation.engine import traffic_generator as traffic_generator_module
+from simulation.engine.traffic_generator import TrafficGenerator, insert_person
+from simulation.enums import (
+    AlgorithmEnum,
+    FromFileParams,
+    TrafficGeneratorEnum,
+    UpPeakParams,
+)
+from simulation.schema import ConfigSchema, ElevatorConfigSchema, TrafficConfigSchema
 
 
 def make_people_array(n_floors=6, max_per_floor=10):
     return np.full((n_floors, max_per_floor), None, dtype=object)
+
+
+def make_config(generator_type=TrafficGeneratorEnum.UP_PEAK, **traffic_overrides):
+    traffic_data = {
+        "generator_type": generator_type,
+        "intensity": 1.0,
+        "seed": None,
+        "up_peak_params": UpPeakParams(arrival_floor=0),
+        "from_file_params": None,
+    }
+    traffic_data.update(traffic_overrides)
+
+    return ConfigSchema(
+        floors=5,
+        max_people_floor=10,
+        steps=100,
+        visualisation=False,
+        elevators=[ElevatorConfigSchema(max_people=5, speed=5, starting_floor=0)],
+        algorithm=AlgorithmEnum.NEAREST_CAR,
+        traffic=TrafficConfigSchema(**traffic_data),
+    )
 
 
 class TestInsertPerson:
@@ -64,3 +95,104 @@ class TestInsertPerson:
         person = Person(step=0, starting_floor=5, desired_floor=1)
         insert_person(people_array, 5, person, 10)
         assert people_array[5, 0].desired_floor == 1
+
+
+class TestTrafficGeneratorFromFile:
+    def test_scenario_file_is_loaded_as_int_tuples_by_step(self, tmp_path):
+        scenario_path = tmp_path / "scenario.csv"
+        scenario_path.write_text(
+            "step,pair_number,starting_floor,desired_floor\n"
+            "0,0,2,0\n"
+            "0,1,1,3\n"
+            "2,0,4,1\n"
+        )
+        config = make_config(
+            generator_type=TrafficGeneratorEnum.FROM_FILE,
+            up_peak_params=None,
+            from_file_params=FromFileParams(filename=scenario_path.name),
+        )
+
+        generator = TrafficGenerator(config, scenario_dir=tmp_path)
+
+        assert generator.scenario_by_step[0] == [(2, 0), (1, 3)]
+        assert generator.scenario_by_step[2] == [(4, 1)]
+
+    def test_from_file_requires_params(self):
+        config = make_config(
+            generator_type=TrafficGeneratorEnum.FROM_FILE,
+            up_peak_params=None,
+            from_file_params=None,
+        )
+
+        with pytest.raises(ValueError, match="from_file_params"):
+            TrafficGenerator(config)
+
+    def test_generate_from_file_inserts_people_and_preserves_first_floor_order(self, tmp_path):
+        scenario_path = tmp_path / "scenario.csv"
+        scenario_path.write_text(
+            "step,pair_number,starting_floor,desired_floor\n"
+            "0,0,2,0\n"
+            "0,1,1,3\n"
+            "0,2,2,4\n"
+        )
+        config = make_config(
+            generator_type=TrafficGeneratorEnum.FROM_FILE,
+            up_peak_params=None,
+            from_file_params=FromFileParams(filename=scenario_path.name),
+        )
+        system = ElevatorSystem(max_floor=5, max_people_per_floor=10)
+        generator = TrafficGenerator(config, scenario_dir=tmp_path)
+
+        new_floors = generator.generate(system, step=0)
+
+        assert new_floors == [2, 1]
+        assert system.people_array[2, 0].desired_floor == 0
+        assert system.people_array[2, 1].desired_floor == 4
+        assert system.people_array[1, 0].desired_floor == 3
+
+    def test_generate_from_file_returns_empty_list_for_step_without_passengers(self, tmp_path):
+        scenario_path = tmp_path / "scenario.csv"
+        scenario_path.write_text(
+            "step,pair_number,starting_floor,desired_floor\n"
+            "0,0,2,0\n"
+        )
+        config = make_config(
+            generator_type=TrafficGeneratorEnum.FROM_FILE,
+            up_peak_params=None,
+            from_file_params=FromFileParams(filename=scenario_path.name),
+        )
+        system = ElevatorSystem(max_floor=5, max_people_per_floor=10)
+        generator = TrafficGenerator(config, scenario_dir=tmp_path)
+
+        assert generator.generate(system, step=99) == []
+
+
+class TestTrafficGeneratorDispatch:
+    def test_generate_uses_cached_generator_for_configured_type(self, monkeypatch):
+        calls = []
+
+        def fake_up_peak(elevator_system, step, config):
+            calls.append((elevator_system, step, config))
+            return [0]
+
+        monkeypatch.setattr(
+            traffic_generator_module,
+            "generate_up_peak",
+            fake_up_peak,
+        )
+        config = make_config(generator_type=TrafficGeneratorEnum.UP_PEAK)
+        system = ElevatorSystem(max_floor=5, max_people_per_floor=10)
+        generator = TrafficGenerator(config)
+
+        assert generator.generate(system, step=3) == [0]
+        assert calls == [(system, 3, config)]
+
+    def test_generate_returns_empty_list_for_unsupported_generator_type(self):
+        config = make_config(
+            generator_type=TrafficGeneratorEnum.UNIFORM,
+            up_peak_params=None,
+        )
+        system = ElevatorSystem(max_floor=5, max_people_per_floor=10)
+        generator = TrafficGenerator(config)
+
+        assert generator.generate(system, step=0) == []

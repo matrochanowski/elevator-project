@@ -20,5 +20,3 @@ traffic:
   interfloor_params: null
   mixed_peak_params: null
   uniform_params: null
-  from_file_params:
-    filename: deterministic_scenario25ksteps.csv

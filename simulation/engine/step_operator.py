@@ -1,10 +1,14 @@
 from simulation.engine.utils import *
-from simulation.engine.traffic_generator import *
 
 from simulation.core.elevator_system import ElevatorSystem
 
+from simulation.engine.traffic_generator import TrafficGenerator
 
-def operator(actions, elevator_system: ElevatorSystem, step: int) -> ElevatorSystem:
+
+def operator(actions,
+             elevator_system:
+             ElevatorSystem, step: int,
+             traffic_generator: TrafficGenerator) -> ElevatorSystem:
     def increase_personal_counter_elevator(elevator):
         for passenger_inside in elevator.people_inside_arr:
             passenger_inside.increase_waiting_time()
@@ -51,7 +55,7 @@ def operator(actions, elevator_system: ElevatorSystem, step: int) -> ElevatorSys
                 )
 
     # --- serve passengers spawning ---
-    new_floors_arr = generate_passengers(elevator_system, step)
+    new_floors_arr = traffic_generator.generate(elevator_system, step)
     for new_floor in new_floors_arr:
         if new_floor not in elevator_system.requested_floors:
             elevator_system.add_floor_to_requested_queue(new_floor)

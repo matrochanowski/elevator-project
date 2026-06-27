@@ -8,19 +8,28 @@ from simulation.analysis.logger import SimulationLogger
 
 from simulation.visualisation.renderer import Renderer
 
+from simulation.engine.traffic_generator import TrafficGenerator
+
 from simulation.training.scripts.utils import *
+
 
 # ALGORITHM = nearest_car_policy
 # agent = AgentController("q_agent_simple_reward_1_3.pkl")
 # ALGORITHM = agent.use_agent
 
 
-cfg = config.load_config()
+# cfg = config.load_config()
+#
+# ALGORITHM = cfg.algorithm.get_controller(model=cfg.model)
 
-ALGORITHM = cfg.algorithm.get_controller(model=cfg.model)
 
-
-def run_simulation(steps: int, system: ElevatorSystem, policy, visualisation, renderer):
+def run_simulation(
+        steps: int,
+        system: ElevatorSystem,
+        policy,
+        visualisation,
+        renderer,
+        traffic_generator: TrafficGenerator):
     screen = None
     clock = None
     pygame = None
@@ -47,7 +56,7 @@ def run_simulation(steps: int, system: ElevatorSystem, policy, visualisation, re
         previous_state = get_state(system)
 
         actions = policy(system)
-        system = operator(actions, system, step_count)
+        system = operator(actions, system, step_count, traffic_generator)
 
         current_state = get_state(system)
 
@@ -71,10 +80,9 @@ def run_simulation(steps: int, system: ElevatorSystem, policy, visualisation, re
 
     return system
 
-
-building = ElevatorSystem(cfg.floors, cfg.max_people_floor)
-building.elevators = [Elevator(max_people_inside=elevator.max_people,
-                               max_possible_floor=cfg.floors,
-                               speed=elevator.speed) for elevator in cfg.elevators]
-renderer_obj = Renderer(cfg.floors)
-print(run_simulation(cfg.steps, building, ALGORITHM, cfg.visualisation, renderer_obj))
+# building = ElevatorSystem(cfg.floors, cfg.max_people_floor)
+# building.elevators = [Elevator(max_people_inside=elevator.max_people,
+#                                max_possible_floor=cfg.floors,
+#                                speed=elevator.speed) for elevator in cfg.elevators]
+# renderer_obj = Renderer(cfg.floors)
+# print(run_simulation(cfg.steps, building, ALGORITHM, cfg.visualisation, renderer_obj))
