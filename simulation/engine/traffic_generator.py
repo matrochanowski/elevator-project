@@ -7,8 +7,8 @@ from simulation.core.person import Person
 from typing import Protocol, Any
 from simulation.core.elevator_system import ElevatorSystem
 from simulation.config import load_config
-from simulation.schema import ConfigSchema, TrafficConfigSchema
-from simulation.enums import TrafficGeneratorEnum
+from simulation.schema import ConfigSchema, TrafficConfigSchema, TrafficBlock
+from simulation.enums import TrafficGeneratorEnum, UpPeakParams, InterfloorParams, DownPeakParams
 
 REPO_DIR = Path(__file__).resolve().parents[2]
 SCENARIO_DIR = REPO_DIR / "database" / "scenarios"
@@ -100,19 +100,56 @@ class TrafficGenerator:
 
 
 class MetaTrafficGenerator:
-    def __init__(self, max_steps=10_000,
-                 ratios: tuple[float, float, float] = (0.2, 0.6, 0.2),
-                 intensities: tuple[float, float, float] = (0.05, 0.02, 0.05)):
-        self.max_steps = max_steps
-        self.ratios = ratios
+    def __init__(self, blocks: list[TrafficBlock]):
+        if not blocks:
+            raise ValueError("Traffic blocks list cannot be empty.")
 
-    def generate(self, elevator_system: ElevatorSystem, step: int):
-        if step > self.max_steps * self.ratios[0]:
-            pass
+        self.blocks = blocks
+        self.current_block_idx = 0
+        self.prepared_blocks = []
+        cumulative_steps = 0
 
-        # todo
+        for block in self.blocks:
+            cumulative_steps += block.duration_steps
 
+            if block.generator_type == TrafficGeneratorEnum.UP_PEAK:
+                func = generate_up_peak
+                cfg = TrafficConfigSchema(
+                    generator_type=block.generator_type,
+                    intensity=block.intensity,
+                    up_peak_params=UpPeakParams(),
+                    seed=None
+                )
+            elif block.generator_type == TrafficGeneratorEnum.DOWN_PEAK:
+                func = generate_down_peak
+                cfg = TrafficConfigSchema(
+                    generator_type=block.generator_type,
+                    intensity=block.intensity,
+                    down_peak_params=DownPeakParams(),
+                    seed=None
+                )
+            else:
+                func = generate_mixed_peak
+                cfg = TrafficConfigSchema(
+                    generator_type=block.generator_type,
+                    intensity=block.intensity,
+                    interfloor_params=InterfloorParams(),
+                    seed=None
+                )
 
+            self.prepared_blocks.append({
+                "end_step": cumulative_steps,
+                "generate_func": func,
+                "config": cfg
+            })
+
+    def generate(self, elevator_system: ElevatorSystem, step: int) -> list[Any]:
+        while (self.current_block_idx < len(self.prepared_blocks) - 1 and
+               step >= self.prepared_blocks[self.current_block_idx]["end_step"]):
+            self.current_block_idx += 1
+
+        current_layer = self.prepared_blocks[self.current_block_idx]
+        return current_layer["generate_func"](elevator_system, step, current_layer["config"])
 
 
 # ------------------ helper functions ------------------

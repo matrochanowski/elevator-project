@@ -6,6 +6,12 @@ from simulation.enums import (AlgorithmEnum, TrafficGeneratorEnum, UpPeakParams,
                               UniformParams, FromFileParams)
 
 
+class TrafficBlock(BaseModel):
+    duration_steps: int = Field(gt=0)
+    generator_type: TrafficGeneratorEnum
+    intensity: float = Field(ge=0.0)
+
+
 class TrafficConfigSchema(BaseModel):
     generator_type: TrafficGeneratorEnum
     intensity: float = Field(ge=0, description="Mean passengers number per step")

@@ -2,13 +2,13 @@ from simulation.engine.utils import *
 
 from simulation.core.elevator_system import ElevatorSystem
 
-from simulation.engine.traffic_generator import TrafficGenerator
+from simulation.engine.traffic_generator import TrafficGeneratorProtocol
 
 
 def operator(actions,
              elevator_system:
              ElevatorSystem, step: int,
-             traffic_generator: TrafficGenerator) -> ElevatorSystem:
+             traffic_generator: TrafficGeneratorProtocol) -> ElevatorSystem:
     def increase_personal_counter_elevator(elevator):
         for passenger_inside in elevator.people_inside_arr:
             passenger_inside.increase_waiting_time()
