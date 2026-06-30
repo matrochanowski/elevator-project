@@ -1,9 +1,7 @@
 from simulation import config
-from simulation.core.elevator import Elevator
-from simulation.core.elevator import ElevatorSystem
-from simulation.engine.step_operator import operator
+from simulation.engine.simulation_session import SimulationSession
 from simulation.training.agents.q_learning_agent import QLearningAgent, QLearningAgentsGroup
-from simulation.training.scripts.utils import *
+from simulation.training.state_encoding import encode_tabular_state
 
 from typing import Tuple
 import matplotlib.pyplot as plt
@@ -24,18 +22,13 @@ def train_q_learning(episodes=100,
     whole_reward = 0
 
     for ep in range(episodes):
-        system = ElevatorSystem(cfg.floors, cfg.max_people_floor)
-        system.elevators = [
-            Elevator(max_people_inside=e.max_people,
-                     max_possible_floor=cfg.floors,
-                     speed=e.speed)
-            for e in cfg.elevators
-        ]
+        session = SimulationSession(cfg=cfg)
+        system = session.reset()
 
         if len(agents) != len(system.elevators):
             raise ValueError("Number of agents must equal number of elevators.")
 
-        state = get_state(system)
+        state = encode_tabular_state(system)
         reward_sum = 0
 
         for step in range(steps):
@@ -51,15 +44,10 @@ def train_q_learning(episodes=100,
                 for i in range(len(agents))
             ]
 
-            state_before = get_state(system)
-            system = operator(actions, system, step=step)
-            state_after = get_state(system)
-
-            reward = reward_function(
-                decode_state(state_before, system),
-                decode_state(state_after, system),
-                actions
-            )
+            result = session.step(actions)
+            system = result.system
+            state_after = encode_tabular_state(system)
+            reward = result.reward
 
             reward_sum += reward
 

@@ -1,16 +1,9 @@
-from simulation import config
-
 from simulation.core.elevator_system import ElevatorSystem
-from simulation.core.elevator import Elevator
 
 from simulation.engine.step_operator import operator
 from simulation.analysis.logger import SimulationLogger
 
-from simulation.visualisation.renderer import Renderer
-
 from simulation.engine.traffic_generator import TrafficGenerator
-
-from simulation.training.scripts.utils import *
 
 
 # ALGORITHM = nearest_car_policy
@@ -52,17 +45,8 @@ def run_simulation(
                 if event.type == pygame.QUIT:
                     running = False
 
-        # --- Simulation Step ---
-        previous_state = get_state(system)
-
         actions = policy(system)
         system = operator(actions, system, step_count, traffic_generator)
-
-        current_state = get_state(system)
-
-        reward = reward_function(decode_state(previous_state, system), decode_state(current_state, system), actions)
-
-        # print(reward)
 
         # --- Drawing only in visualisation mode ---
         if visualisation:

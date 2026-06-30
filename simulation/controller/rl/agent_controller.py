@@ -1,5 +1,5 @@
 from simulation.training.agents.q_learning_agent import QLearningAgent, QLearningAgentsGroup
-from simulation.training.scripts.utils import get_state
+from simulation.training.state_encoding import encode_tabular_state
 from simulation.core.elevator_system import ElevatorSystem
 
 
@@ -17,7 +17,7 @@ class AgentsGroupController:
             agent.epsilon = 0
 
     def use_agents(self, elevator_system: ElevatorSystem):
-        state = get_state(elevator_system)
+        state = encode_tabular_state(elevator_system)
 
         if len(self.agents) == 1:
             idx = self.agents[0].choose_action(state)

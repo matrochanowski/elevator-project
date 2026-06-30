@@ -4,26 +4,32 @@ from pathlib import Path
 from collections import defaultdict
 
 from simulation.core.person import Person
+from typing import Protocol, Any
 from simulation.core.elevator_system import ElevatorSystem
 from simulation.config import load_config
-from simulation.schema import ConfigSchema
+from simulation.schema import ConfigSchema, TrafficConfigSchema
 from simulation.enums import TrafficGeneratorEnum
 
 REPO_DIR = Path(__file__).resolve().parents[2]
 SCENARIO_DIR = REPO_DIR / "database" / "scenarios"
 
 
+class TrafficGeneratorProtocol(Protocol):
+    def generate(self, elevator_system: ElevatorSystem, step: int) -> list[Any]:
+        ...
+
+
 class TrafficGenerator:
     def __init__(
             self,
-            config: ConfigSchema,
+            traffic_config: TrafficConfigSchema,
             scenario_dir: Path | str | None = None,
     ):
-        self.config = config
+        self.traffic_config = traffic_config
         self.scenario_dir = Path(scenario_dir) if scenario_dir is not None else SCENARIO_DIR
         self.scenario_by_step: defaultdict[int, list[tuple[int, int]]] = defaultdict(list)
 
-        generator_type = self.config.traffic.generator_type
+        generator_type = self.traffic_config.generator_type
 
         self._generator = {
             TrafficGeneratorEnum.UP_PEAK: generate_up_peak,
@@ -35,7 +41,7 @@ class TrafficGenerator:
             self._load_scenario_file()
 
     def _load_scenario_file(self):
-        params = self.config.traffic.from_file_params
+        params = self.traffic_config.from_file_params
 
         if params is None:
             raise ValueError(
@@ -57,13 +63,13 @@ class TrafficGenerator:
                 )
 
     def generate(self, elevator_system: ElevatorSystem, step: int):
-        if self.config.traffic.generator_type == TrafficGeneratorEnum.FROM_FILE:
+        if self.traffic_config.generator_type == TrafficGeneratorEnum.FROM_FILE:
             return self.generate_from_file(elevator_system, step)
 
         if self._generator is None:
             return []
 
-        return self._generator(elevator_system, step, self.config)
+        return self._generator(elevator_system, step, self.traffic_config)
 
     def generate_from_file(self, elevator_system: ElevatorSystem, step: int):
         passengers = self.scenario_by_step.get(step)
@@ -93,14 +99,30 @@ class TrafficGenerator:
         return list(new_floors)
 
 
+class MetaTrafficGenerator:
+    def __init__(self, max_steps=10_000,
+                 ratios: tuple[float, float, float] = (0.2, 0.6, 0.2),
+                 intensities: tuple[float, float, float] = (0.05, 0.02, 0.05)):
+        self.max_steps = max_steps
+        self.ratios = ratios
+
+    def generate(self, elevator_system: ElevatorSystem, step: int):
+        if step > self.max_steps * self.ratios[0]:
+            pass
+
+        # todo
+
+
+
+
 # ------------------ helper functions ------------------
 
-def should_generate_passengers(config: ConfigSchema, step: int) -> bool:
+def should_generate_passengers(traffic_config: TrafficConfigSchema, step: int) -> bool:
     """Decides whether to generate passengers in this simulation step."""
-    if config.traffic.seed is not None:
-        random.seed(config.traffic.seed + step)
+    if traffic_config.seed is not None:
+        random.seed(traffic_config.seed + step)
 
-    intensity = config.traffic.intensity
+    intensity = traffic_config.intensity
     if intensity <= 0:
         return False
 
@@ -108,9 +130,9 @@ def should_generate_passengers(config: ConfigSchema, step: int) -> bool:
     return random.random() < (1 / rand_threshold)
 
 
-def generate_amount(config: ConfigSchema) -> int:
+def generate_amount(traffic_config: TrafficConfigSchema) -> int:
     """Determines how many passengers appear in this step."""
-    return max(1, int(round(random.expovariate(1.0 / config.traffic.intensity))))
+    return max(1, int(round(random.expovariate(1.0 / traffic_config.intensity))))
 
 
 def normalize_distribution(dist: list[float], expected_len: int, name: str) -> list[float]:
@@ -142,7 +164,7 @@ def generate_scenario_apriori(
         config = load_config()
 
     fake_system = ElevatorSystem(config.floors, config.max_people_floor)
-    traffic_generator = TrafficGenerator(config)
+    traffic_generator = TrafficGenerator(config.traffic)
 
     scenario = []
 
@@ -168,16 +190,16 @@ def generate_scenario_apriori(
 
 # ------------------ generators ------------------
 
-def generate_up_peak(elevator_system: ElevatorSystem, step: int, config: ConfigSchema):
+def generate_up_peak(elevator_system: ElevatorSystem, step: int, traffic_config: TrafficConfigSchema):
     people_array = elevator_system.people_array
     max_floor = elevator_system.max_floor
     max_people_floor = elevator_system.max_people_floor
 
-    params = config.traffic.up_peak_params
-    if params is None or not should_generate_passengers(config, step):
+    params = traffic_config.up_peak_params
+    if params is None or not should_generate_passengers(traffic_config, step):
         return []
 
-    amount = generate_amount(config)
+    amount = generate_amount(traffic_config)
     starting_floor = params.arrival_floor
     new_floors_arr = []
 
@@ -199,16 +221,16 @@ def generate_up_peak(elevator_system: ElevatorSystem, step: int, config: ConfigS
     return new_floors_arr
 
 
-def generate_down_peak(elevator_system: ElevatorSystem, step: int, config: ConfigSchema):
+def generate_down_peak(elevator_system: ElevatorSystem, step: int, traffic_config: TrafficConfigSchema):
     people_array = elevator_system.people_array
     max_floor = elevator_system.max_floor
     max_people_floor = elevator_system.max_people_floor
 
-    params = config.traffic.down_peak_params
-    if params is None or not should_generate_passengers(config, step):
+    params = traffic_config.down_peak_params
+    if params is None or not should_generate_passengers(traffic_config, step):
         return []
 
-    amount = generate_amount(config)
+    amount = generate_amount(traffic_config)
     destination_floor = params.destination_floor
     new_floors_arr = []
 
@@ -230,16 +252,16 @@ def generate_down_peak(elevator_system: ElevatorSystem, step: int, config: Confi
     return new_floors_arr
 
 
-def generate_mixed_peak(elevator_system: ElevatorSystem, step: int, config: ConfigSchema):
+def generate_mixed_peak(elevator_system: ElevatorSystem, step: int, traffic_config: TrafficConfigSchema):
     people_array = elevator_system.people_array
     max_floor = elevator_system.max_floor
     max_people_floor = elevator_system.max_people_floor
 
-    params = config.traffic.mixed_peak_params
-    if params is None or not should_generate_passengers(config, step):
+    params = traffic_config.mixed_peak_params
+    if params is None or not should_generate_passengers(traffic_config, step):
         return []
 
-    amount = generate_amount(config)
+    amount = generate_amount(traffic_config)
     new_floors_arr = []
 
     ratios = {

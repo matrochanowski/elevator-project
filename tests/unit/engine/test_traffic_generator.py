@@ -112,7 +112,7 @@ class TestTrafficGeneratorFromFile:
             from_file_params=FromFileParams(filename=scenario_path.name),
         )
 
-        generator = TrafficGenerator(config, scenario_dir=tmp_path)
+        generator = TrafficGenerator(config.traffic, scenario_dir=tmp_path)
 
         assert generator.scenario_by_step[0] == [(2, 0), (1, 3)]
         assert generator.scenario_by_step[2] == [(4, 1)]
@@ -125,7 +125,7 @@ class TestTrafficGeneratorFromFile:
         )
 
         with pytest.raises(ValueError, match="from_file_params"):
-            TrafficGenerator(config)
+            TrafficGenerator(config.traffic)
 
     def test_generate_from_file_inserts_people_and_preserves_first_floor_order(self, tmp_path):
         scenario_path = tmp_path / "scenario.csv"
@@ -141,7 +141,7 @@ class TestTrafficGeneratorFromFile:
             from_file_params=FromFileParams(filename=scenario_path.name),
         )
         system = ElevatorSystem(max_floor=5, max_people_per_floor=10)
-        generator = TrafficGenerator(config, scenario_dir=tmp_path)
+        generator = TrafficGenerator(config.traffic, scenario_dir=tmp_path)
 
         new_floors = generator.generate(system, step=0)
 
@@ -162,7 +162,7 @@ class TestTrafficGeneratorFromFile:
             from_file_params=FromFileParams(filename=scenario_path.name),
         )
         system = ElevatorSystem(max_floor=5, max_people_per_floor=10)
-        generator = TrafficGenerator(config, scenario_dir=tmp_path)
+        generator = TrafficGenerator(config.traffic, scenario_dir=tmp_path)
 
         assert generator.generate(system, step=99) == []
 
@@ -171,8 +171,8 @@ class TestTrafficGeneratorDispatch:
     def test_generate_uses_cached_generator_for_configured_type(self, monkeypatch):
         calls = []
 
-        def fake_up_peak(elevator_system, step, config):
-            calls.append((elevator_system, step, config))
+        def fake_up_peak(elevator_system, step, traffic_config):
+            calls.append((elevator_system, step, traffic_config))
             return [0]
 
         monkeypatch.setattr(
@@ -182,10 +182,10 @@ class TestTrafficGeneratorDispatch:
         )
         config = make_config(generator_type=TrafficGeneratorEnum.UP_PEAK)
         system = ElevatorSystem(max_floor=5, max_people_per_floor=10)
-        generator = TrafficGenerator(config)
+        generator = TrafficGenerator(config.traffic)
 
         assert generator.generate(system, step=3) == [0]
-        assert calls == [(system, 3, config)]
+        assert calls == [(system, 3, config.traffic)]
 
     def test_generate_returns_empty_list_for_unsupported_generator_type(self):
         config = make_config(
@@ -193,6 +193,6 @@ class TestTrafficGeneratorDispatch:
             up_peak_params=None,
         )
         system = ElevatorSystem(max_floor=5, max_people_per_floor=10)
-        generator = TrafficGenerator(config)
+        generator = TrafficGenerator(config.traffic)
 
         assert generator.generate(system, step=0) == []
