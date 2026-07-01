@@ -8,7 +8,7 @@ from typing import Protocol, Any
 from simulation.core.elevator_system import ElevatorSystem
 from simulation.config import load_config
 from simulation.schema import ConfigSchema, TrafficConfigSchema, TrafficBlock
-from simulation.enums import TrafficGeneratorEnum, UpPeakParams, InterfloorParams, DownPeakParams
+from simulation.enums import TrafficGeneratorEnum, UpPeakParams, InterfloorParams, DownPeakParams, MixedPeakParams
 
 REPO_DIR = Path(__file__).resolve().parents[2]
 SCENARIO_DIR = REPO_DIR / "database" / "scenarios"
@@ -126,6 +126,14 @@ class MetaTrafficGenerator:
                     generator_type=block.generator_type,
                     intensity=block.intensity,
                     down_peak_params=DownPeakParams(),
+                    seed=None
+                )
+            elif block.generator_type == TrafficGeneratorEnum.MIXED_PEAK:
+                func = generate_mixed_peak
+                cfg = TrafficConfigSchema(
+                    generator_type=block.generator_type,
+                    intensity=block.intensity,
+                    mixed_peak_params=MixedPeakParams(),
                     seed=None
                 )
             else:

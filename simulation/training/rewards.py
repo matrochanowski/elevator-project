@@ -123,4 +123,28 @@ def reward_function(
     reward -= transition.after.waiting_floor_count * reward_params.penalty_outside
     reward -= transition.after.total_people_inside * reward_params.penalty_inside
 
+    # --- KARA ZA ZMIANĘ KIERUNKU (COMMITMENT PENALTY) ---
+    for i, (state_before, state_after) in enumerate(
+            zip(transition.before.elevator_states, transition.after.elevator_states)):
+        floor_before = transition.before.elevator_floors[i]
+
+        # Interesuje nas sytuacja, gdy winda jechała w górę, a nagle zmieniła kierunek (lub odwrotnie)
+        if state_before == "UP" and state_after == "DOWN":
+            # Sprawdzamy, czy nad windą były jeszcze jakieś żądania (wewnętrzne lub zewnętrzne)
+            has_requests_above = (
+                    any(f > floor_before for f in transition.before.chosen_floors_by_elevator[i]) or
+                    any(f > floor_before for f in transition.before.requested_floors)
+            )
+            if has_requests_above:
+                reward -= 15.0
+
+        elif state_before == "DOWN" and state_after == "UP":
+            # Sprawdzamy, czy pod windą były jeszcze jakieś żądania
+            has_requests_below = (
+                    any(f < floor_before for f in transition.before.chosen_floors_by_elevator[i]) or
+                    any(f < floor_before for f in transition.before.requested_floors)
+            )
+            if has_requests_below:
+                reward -= 15.0
+
     return reward

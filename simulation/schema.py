@@ -30,16 +30,20 @@ class TrafficConfigSchema(BaseModel):
         generator_type = self.generator_type
 
         required_params = {
-            TrafficGeneratorEnum.UP_PEAK: self.up_peak_params,
-            TrafficGeneratorEnum.DOWN_PEAK: self.down_peak_params,
-            TrafficGeneratorEnum.INTERFLOOR: self.interfloor_params,
-            TrafficGeneratorEnum.MIXED_PEAK: self.mixed_peak_params,
-            TrafficGeneratorEnum.UNIFORM: self.uniform_params,
-            TrafficGeneratorEnum.FROM_FILE: self.from_file_params
+            TrafficGeneratorEnum.UP_PEAK: ("up_peak_params", self.up_peak_params),
+            TrafficGeneratorEnum.DOWN_PEAK: ("down_peak_params", self.down_peak_params),
+            TrafficGeneratorEnum.INTERFLOOR: ("interfloor_params", self.interfloor_params),
+            TrafficGeneratorEnum.MIXED_PEAK: ("mixed_peak_params", self.mixed_peak_params),
+            TrafficGeneratorEnum.UNIFORM: ("uniform_params", self.uniform_params),
+            TrafficGeneratorEnum.FROM_FILE: ("from_file_params", self.from_file_params)
         }
 
-        if required_params[generator_type] is None:
-            return self
+        param_name, params = required_params[generator_type]
+        if params is None:
+            raise ValueError(
+                f"{param_name} must be provided for "
+                f"generator_type '{generator_type.value}'."
+            )
 
         return self
 
@@ -56,6 +60,6 @@ class ConfigSchema(BaseModel):
     steps: int
     visualisation: bool
     elevators: List[ElevatorConfigSchema]
-    algorithm: AlgorithmEnum
+    algorithm: AlgorithmEnum | None
     model: str | None = None
     traffic: TrafficConfigSchema

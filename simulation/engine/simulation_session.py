@@ -121,10 +121,19 @@ class SimulationSession:
         if time_limit_reached:
             return True
 
-        # Na razie tylko limit czasu kończy epizod.
-        # Później można tu dodać naturalne zakończenie dla scenariuszy z pliku:
-        # brak przyszłych pasażerów, brak osób oczekujących, brak osób w windach.
-        return False
+        total_waiting = sum(
+            1
+            for floor in self.system.people_array
+            for person in floor
+            if person is not None
+        )
+
+        total_capacity = sum(
+            elevator.max_people_inside
+            for elevator in self.system.elevators
+        )
+
+        return total_waiting > total_capacity
 
     def _collect_metrics(self, transition: RewardTransition) -> dict[str, Any]:
         metrics = {

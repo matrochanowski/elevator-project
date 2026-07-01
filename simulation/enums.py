@@ -9,6 +9,7 @@ PROJECT_ROOT = Path(__file__).resolve().parents[1]
 
 class AlgorithmEnum(str, Enum):
     Q_LEARNING = "q_learning"
+    PPO = "ppo"
     NEAREST_CAR = "nearest_car"
     COLLECTIVE_CONTROL = "collective_control"
 
@@ -16,6 +17,7 @@ class AlgorithmEnum(str, Enum):
     def pretty(self) -> str:
         mapping = {
             AlgorithmEnum.Q_LEARNING: "Q-Learning",
+            AlgorithmEnum.PPO: "PPO",
             AlgorithmEnum.NEAREST_CAR: "Nearest Car",
             AlgorithmEnum.COLLECTIVE_CONTROL: "Collective Control"
         }
@@ -23,9 +25,18 @@ class AlgorithmEnum(str, Enum):
 
     @property
     def needs_model(self) -> bool:
-        if self in AlgorithmEnum.Q_LEARNING:
-            return True
-        return False
+        return self in {
+            AlgorithmEnum.Q_LEARNING,
+            AlgorithmEnum.PPO,
+        }
+
+    @property
+    def model_extension(self) -> str | None:
+        mapping = {
+            AlgorithmEnum.Q_LEARNING: ".pkl",
+            AlgorithmEnum.PPO: ".zip",
+        }
+        return mapping.get(self)
 
     def get_controller(self, model=None):
         match self:
@@ -40,6 +51,11 @@ class AlgorithmEnum(str, Enum):
                 model_path = os.path.join(PROJECT_ROOT, "database", "models", self.value, model)
                 agent = AgentsGroupController(model_path)
                 return agent.use_agents
+            case AlgorithmEnum.PPO:
+                from simulation.controller.rl.ppo_controller import PPOController
+                model_path = os.path.join(PROJECT_ROOT, "database", "models", self.value, model)
+                agent = PPOController(model_path)
+                return agent.use_agent
             case _:
                 return None
 
@@ -55,7 +71,7 @@ class AlgorithmEnum(str, Enum):
 
         return [
             f for f in os.listdir(models_dir)
-            if f.endswith(".pkl")
+            if self.model_extension and f.endswith(self.model_extension)
         ]
 
 

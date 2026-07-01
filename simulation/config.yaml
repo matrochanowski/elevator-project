@@ -1,6 +1,6 @@
-floors: 3
+floors: 6
 max_people_floor: 12
-steps: 10000
+steps: 1000
 visualisation: true
 elevators:
 - max_people: 5
@@ -9,17 +9,20 @@ elevators:
 - max_people: 5
   speed: 5
   starting_floor: 0
-algorithm: nearest_car
-model: null
+algorithm: ppo
+model: ppo_agent_2_6.zip
 traffic:
-  generator_type: down-peak
-  intensity: 0.05
-  seed: null
+  generator_type: mixed-peak
+  intensity: 0.03
+  seed: 2
   up_peak_params: null
-  down_peak_params:
-    destination_floor: 0
-    origin_distribution: null
+  down_peak_params: null
   interfloor_params: null
-  mixed_peak_params: null
+  mixed_peak_params:
+    destination_floor: 0
+    arrival_floor: 0
+    up_peak_ratio: 0.5
+    down_peak_ratio: 0.3
+    interfloor_ratio: 0.2
   uniform_params: null
   from_file_params: null

@@ -9,6 +9,7 @@ from simulation.enums import (
     FromFileParams,
     TrafficGeneratorEnum,
     UpPeakParams,
+    UniformParams,
 )
 from simulation.schema import ConfigSchema, ElevatorConfigSchema, TrafficConfigSchema
 
@@ -118,14 +119,12 @@ class TestTrafficGeneratorFromFile:
         assert generator.scenario_by_step[2] == [(4, 1)]
 
     def test_from_file_requires_params(self):
-        config = make_config(
-            generator_type=TrafficGeneratorEnum.FROM_FILE,
-            up_peak_params=None,
-            from_file_params=None,
-        )
-
         with pytest.raises(ValueError, match="from_file_params"):
-            TrafficGenerator(config.traffic)
+            make_config(
+                generator_type=TrafficGeneratorEnum.FROM_FILE,
+                up_peak_params=None,
+                from_file_params=None,
+            )
 
     def test_generate_from_file_inserts_people_and_preserves_first_floor_order(self, tmp_path):
         scenario_path = tmp_path / "scenario.csv"
@@ -191,6 +190,7 @@ class TestTrafficGeneratorDispatch:
         config = make_config(
             generator_type=TrafficGeneratorEnum.UNIFORM,
             up_peak_params=None,
+            uniform_params=UniformParams(),
         )
         system = ElevatorSystem(max_floor=5, max_people_per_floor=10)
         generator = TrafficGenerator(config.traffic)
