@@ -210,3 +210,6 @@ __marimo__/
 .idea/
 
 logs/
+
+# due to hate for notebooks
+*.ipynb
