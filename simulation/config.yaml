@@ -9,8 +9,8 @@ elevators:
 - max_people: 5
   speed: 5
   starting_floor: 0
-algorithm: ppo
-model: ppo_agent_2_6.zip
+algorithm: nearest_car
+model: null
 traffic:
   generator_type: mixed-peak
   intensity: 0.03

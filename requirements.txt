@@ -26,3 +26,12 @@ six==1.17.0
 typing-inspection==0.4.1
 typing_extensions==4.15.0
 tzdata==2025.2
+
+# Optional. Gymnasium wrapper around the simulation, required for RL experiments
+# driven through the Gymnasium API (training with stable-baselines3, custom environments).
+# gymnasium==1.2.2
+
+# Required for certain advanced RL methods (e.g. PPO with action masking).
+# This pulls in PyTorch, so install only when those methods are used.
+# stable-baselines3==2.7.0
+# sb3-contrib==2.7.0

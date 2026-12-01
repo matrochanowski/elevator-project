@@ -1,3 +1,4 @@
+import importlib.util
 from enum import Enum
 from typing import List, Optional
 import os
@@ -5,6 +6,8 @@ from pathlib import Path
 from pydantic import BaseModel, Field, model_validator
 
 PROJECT_ROOT = Path(__file__).resolve().parents[1]
+
+PPO_OPTIONAL_DEPENDENCIES = ("gymnasium", "stable_baselines3", "sb3_contrib")
 
 
 class AlgorithmEnum(str, Enum):
@@ -52,6 +55,12 @@ class AlgorithmEnum(str, Enum):
                 agent = AgentsGroupController(model_path)
                 return agent.use_agents
             case AlgorithmEnum.PPO:
+                missing = _missing_optional_dependencies()
+                if missing:
+                    raise RuntimeError(
+                        f"PPO requires the optional dependencies "
+                        f"{', '.join(missing)}"
+                    )
                 from simulation.controller.rl.ppo_controller import PPOController
                 model_path = os.path.join(PROJECT_ROOT, "database", "models", self.value, model)
                 agent = PPOController(model_path)
@@ -73,6 +82,13 @@ class AlgorithmEnum(str, Enum):
             f for f in os.listdir(models_dir)
             if self.model_extension and f.endswith(self.model_extension)
         ]
+
+
+def _missing_optional_dependencies() -> List[str]:
+    return [
+        dependency for dependency in PPO_OPTIONAL_DEPENDENCIES
+        if importlib.util.find_spec(dependency) is None
+    ]
 
 
 class TrafficGeneratorEnum(str, Enum):

@@ -19,58 +19,73 @@ The environment is implemented in Python and allows defining the building parame
 
 ```
 elevator-project/
-├── sandbox.py                  # Minimal script that runs a single simulation
+├── sandbox.py                  # Runs a single simulation
 ├── requirements.txt
 ├── simulation/
 │   ├── config.yaml             # Simulation configuration
-│   ├── config.py               
-│   ├── schema.py               
-│   ├── enums.py                
+│   ├── config.py
+│   ├── schema.py
+│   ├── enums.py
 │   ├── utils.py
-│   ├── core/
-│   │   ├── elevator.py         # Single elevator
-│   │   ├── elevator_system.py  # Building state
-│   │   └── person.py           # Passenger
-│   ├── engine/
-│   │   ├── runner_class.py     # ElevatorSimulation: builds system from config and runs it
-│   │   ├── runner.py           # Simulation loop
-│   │   ├── step_operator.py    # Applies actions, boards/leaves passengers, advances time
-│   │   ├── traffic_generator.py# Passenger generation + a-priori scenario files
-│   │   └── utils.py            
-│   ├── controller/
+│   ├── core/                   # Building model
+│   │   ├── elevator.py
+│   │   ├── elevator_system.py
+│   │   └── person.py
+│   ├── engine/                 # Simulation loop and traffic
+│   │   ├── step_operator.py    # Applies actions and advances the simulation
+│   │   ├── simulation_session.py # Reset/step interface used for training and evaluation
+│   │   ├── runner.py
+│   │   ├── runner_class.py
+│   │   ├── system_factory.py
+│   │   ├── actions.py
+│   │   ├── traffic_generator.py # Passenger generators and scenario files
+│   │   └── utils.py
+│   ├── controller/             # Control policies
 │   │   ├── classical/
 │   │   │   ├── nearest_car_policy.py
 │   │   │   └── collective_control_policy.py
 │   │   └── rl/
-│   │       └── agent_controller.py  # Applies a trained Q-learning group to a system
-│   ├── training/
-│   │   ├── config.yaml         # Training hyper-parameters and reward multipliers
-│   │   ├── config.py           
-│   │   ├── schema.py           
+│   │       ├── agent_controller.py
+│   │       └── ppo_controller.py
+│   ├── training/               # Learning setup
+│   │   ├── config.yaml         # Training hyper-parameters and reward weights
+│   │   ├── config.py
+│   │   ├── schema.py
 │   │   ├── agents/
-│   │   │   └── q_learning_agent.py  # Q-learning agent and multi-agent group
+│   │   │   └── q_learning_agent.py
+│   │   ├── env.py
+│   │   ├── rewards.py          # Reward function
+│   │   ├── state_encoding.py   # Observation encoding
+│   │   ├── action_masking.py
+│   │   ├── state_schema.py
 │   │   └── scripts/
-│   │       ├── train_q_learning.py  # Training loop
-│   │       └── utils/utils.py       
-│   ├── analysis/
-│   │   ├── logger.py           
-│   │   ├── result_analyse.py   
-│   │   └── schema.py           
+│   │       ├── train_q_learning.py
+│   │       ├── train_gymnasium.py
+│   │       └── utils/
+│   ├── analysis/               # Results
+│   │   ├── logger.py
+│   │   ├── result_analyse.py
+│   │   └── schema.py
+│   ├── evaluation/             # Policy comparison
+│   │   ├── evaluator.py
+│   │   └── schema.py
 │   ├── visualisation/
-│   │   └── renderer.py         # Pygame renderer for live simulation
-│   └── gui/                    # PySide6 desktop interface
-│       ├── main.py             
+│   │   └── renderer.py
+│   └── gui/                    # Desktop interface
+│       ├── main.py
 │       ├── config.ui / ui_config.py
-│       ├── core/               
-│       ├── pages/              
-│       └── dialogs/            
+│       ├── core/
+│       ├── pages/
+│       └── dialogs/
 ├── database/
-│   ├── models/q_learning/      # Saved Q-learning agent groups (.pkl)
-│   ├── logs/                   # Saved simulation results (.pkl)
-│   └── scenarios/              # Generated a-priori traffic scenarios (.csv)
+│   ├── models/q_learning/
+│   ├── models/ppo/
+│   ├── logs/
+│   └── scenarios/
 └── tests/
-    ├── conftest.py             
-    └── unit/                   
+    ├── conftest.py
+    ├── unit/
+    └── integration/
 ```
 
 ---
@@ -110,10 +125,14 @@ To run the project locally:
 
 ## How it works
 
-Each simulation step (`simulation/engine/runner.py`) encodes the building state, asks the selected policy for an action per elevator (`UP`, `DOWN`, `STANDING`), applies it in `simulation/engine/step_operator.py` (movement, boarding, passenger generation, time accounting), computes the reward, and optionally renders the result with pygame. Results are saved to `database/logs/` and can be inspected in the **Analysis** page or via `simulation/analysis/result_analyse.py`.
+A simulation step encodes the building state, asks the selected policy for an action per elevator (`UP`, `DOWN`, `STANDING`), applies it in `simulation/engine/step_operator.py` (movement, boarding, passenger generation, time accounting) and computes the reward. Steps are driven either by `simulation/engine/runner.py` (with optional pygame rendering) or by `simulation/engine/simulation_session.py`, which packages reset/step, rewards and per-step metrics and is used for training and evaluation. Results are saved to `database/logs/` and can be inspected in the **Analysis** page or via `simulation/analysis/result_analyse.py`.
 
-**Traffic** (`simulation/engine/traffic_generator.py`) supports `up-peak`, `down-peak`, `mixed-peak` and `from file` (replay of a saved CSV scenario); `interfloor` and `uniform` exist in the schema but are not implemented.
+**Traffic** (`simulation/engine/traffic_generator.py`) supports `up-peak`, `down-peak`, `mixed-peak` and `from file` (replay of a saved CSV scenario); `interfloor` and `uniform` exist in the schema but are not implemented. `MetaTrafficGenerator` switches between generator blocks after a fixed number of steps.
 
-**Control algorithms**: Nearest Car and Collective Control (classical), and tabular Q-Learning with one agent per elevator. The RL state is binary floor positions, inside floor selections and direction per elevator, plus outside calls; training parameters and the reward function live in `simulation/training/config.yaml` and `simulation/training/scripts/utils/utils.py`.
+**Control algorithms**: Nearest Car and Collective Control (classical), tabular Q-Learning with one agent per elevator, and PPO through stable-baselines3. The observation is the per-elevator floor position, selected floors and direction, plus outside calls (`simulation/training/state_encoding.py`). Training parameters are in `simulation/training/config.yaml`, the reward function in `simulation/training/rewards.py`.
+
+**Evaluation**: `simulation/evaluation/evaluator.py` runs several policies on the same seed or scenario file and reports completion rate, waiting time statistics, journey time and total reward, with Nearest Car and Collective Control as baselines.
+
+**Optional dependencies**: the Gymnasium wrapper (`simulation/training/env.py`) and PPO require `gymnasium`, `stable-baselines3` and `sb3-contrib`, which are listed but commented out in `requirements.txt`. Everything else runs without them.
 
 Tests: `python -m pytest tests`.
